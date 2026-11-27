@@ -5,6 +5,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 from advrf_ros2_bringup.robot_config import load_robot, node_parameters
 from advrf_ros2_motors_controller.ros_names import (
@@ -89,6 +90,10 @@ def setup(context):
                 'motor_ids': motor_ids,
                 'joint_gains': joint_gains,
                 'gain_ramp_duration': gain_ramp_duration,
+                'gravity_damping': ParameterValue(LaunchConfiguration('gravity_damping', default='0.0'),
+                                                  value_type=float),
+                'hold_position': ParameterValue(LaunchConfiguration('hold_position', default='false'),
+                                                value_type=bool),
             }],
             remappings=[
                 (JOINT_FEEDBACK_TOPIC, transport_namespace.rstrip('/') + '/' + JOINT_FEEDBACK_TOPIC),
@@ -123,5 +128,9 @@ def generate_launch_description():
             default_value=DEFAULT_GAIN_RAMP_DURATION,
             description='Positive duration in seconds for the configured gain ramp',
         ),
+        DeclareLaunchArgument('gravity_damping', default_value='0.0',
+                              description='Velocity damping in gravity mode'),
+        DeclareLaunchArgument('hold_position', default_value='false', choices=['true', 'false'],
+                              description='Capture a fixed position reference when entering hold'),
         OpaqueFunction(function=setup),
     ])

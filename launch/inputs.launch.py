@@ -14,11 +14,14 @@ def setup(context):
     transport = namespace.rstrip('/') + '/ecat'
     actions = []
     if arg('use_panel') == 'true':
+        panel_options = ['--gazebo-ecat'] if LaunchConfiguration(
+            'gazebo_ecat', default='false').perform(context) == 'true' else []
         actions.append(ExecuteProcess(cmd=[
             'ros2', 'run', 'rqt_gui', 'rqt_gui', '--force-discover', '--standalone',
             'advrf_ros2_motors_controller.motor_panel.MotorPanel', '--args',
             '--parameter-node', namespace.rstrip('/') + '/joint_goal_manager_node',
             '--namespace', namespace,
+            *panel_options,
         ], output='screen'))
     if arg('use_joy') == 'true':
         robot = load_robot(arg('robot_config'), namespace, arg('robot_description_file'), arg('control_mode'),
@@ -67,6 +70,7 @@ def generate_launch_description():
         DeclareLaunchArgument('namespace', default_value='/advrf/robot'),
         DeclareLaunchArgument('robot_description_file', default_value=''),
         DeclareLaunchArgument('control_mode', default_value=''),
+        DeclareLaunchArgument('gazebo_ecat', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('use_panel', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('use_joy', default_value='false', choices=['true', 'false']),
         OpaqueFunction(function=setup),
