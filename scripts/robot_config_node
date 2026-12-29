@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from advrf_ros2_bringup.robot_config_node import main
+from advrf_ros2_bringup.nodes.robot_config_node_core import main
 
 if __name__ == '__main__':
     main()

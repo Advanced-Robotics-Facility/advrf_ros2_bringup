@@ -3,16 +3,19 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from advrf_ros2_bringup.robot_config import robot_description
+from advrf_ros2_bringup.config.robot_config import robot_description
+from advrf_ros2_bringup.utils.topic_names import RobotTopics
 
 
 def setup(context):
     def value(name):
         return LaunchConfiguration(name).perform(context)
+
     def enabled(name):
         return value(name).lower() == 'true'
-    namespace = '/' + value('namespace').strip('/')
-    transport = namespace.rstrip('/') + '/ecat'
+
+    topics = RobotTopics(value('namespace'))
+    namespace = topics.namespace
     description = robot_description(value('robot_description_file'))
     actions = []
     if description:
@@ -20,7 +23,7 @@ def setup(context):
                             namespace=namespace, output='screen',
                             parameters=[{'robot_description': description}],
                             remappings=[
-                                ('joint_states', transport.rstrip('/') + '/rx/joint_states'),
+                                ('joint_states', topics.joint_states),
                                 ('robot_description', '/robot_description'),
                             ]))
     if enabled('use_rviz'):
@@ -29,21 +32,34 @@ def setup(context):
             raise ValueError('RViz robot visualization requires robot_description_file')
         actions.append(Node(package='rviz2', executable='rviz2', output='screen',
                             arguments=['-d', rviz] if rviz else [],
-                            remappings=[('inputs/selected_joint', namespace.rstrip('/') + '/inputs/selected_joint')]))
+                            remappings=[('inputs/selected_joint', topics.selected_joint)]))
     return actions
 
 
 def generate_launch_description():
-    defaults = {
-        'namespace': '/advrf/robot',
-        'robot_description_file': '',
-        'use_rviz': 'false', 'rviz_config': '',
-    }
-    descriptions = {
-        'namespace': 'Public robot namespace',
-        'robot_description_file': 'URDF/Xacro file path; empty for no model',
-        'use_rviz': 'Open RViz',
-        'rviz_config': 'RViz configuration file; empty uses RViz defaults',
-    }
-    return LaunchDescription([DeclareLaunchArgument(k, default_value=v, description=descriptions[k]) for k, v in defaults.items()]
-                             + [OpaqueFunction(function=setup)])
+    return LaunchDescription([
+        # Robot namespace.
+        DeclareLaunchArgument(
+            'namespace',
+            default_value='/advrf/robot',
+            description='Robot ROS namespace',
+        ),
+        # Robot configuration.
+        DeclareLaunchArgument(
+            'robot_description_file',
+            default_value='',
+            description='URDF or Xacro robot model file; empty disables the model',
+        ),
+        # Visualization.
+        DeclareLaunchArgument(
+            'use_rviz',
+            default_value='false',
+            description='Launch RViz for robot visualization',
+        ),
+        DeclareLaunchArgument(
+            'rviz_config',
+            default_value='',
+            description='RViz configuration file; empty uses RViz defaults',
+        ),
+        OpaqueFunction(function=setup),
+    ])

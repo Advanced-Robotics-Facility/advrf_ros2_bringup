@@ -7,7 +7,7 @@
     #   impedance: motor/impedance.yaml
     period_ms: 4
     active_tx_on_first_msg: false
-    command_timeout_ms: 500
+    command_timeout_ms: 100
 
     qos:
       state:

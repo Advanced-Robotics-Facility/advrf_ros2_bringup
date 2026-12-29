@@ -20,7 +20,9 @@
   <exec_depend>advrf_ros2_ecat</exec_depend>
   <exec_depend>advrf_ros2_gravity_compensation</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>moveit_configs_utils</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>advrf_ros2_interfaces</exec_depend>
   <exec_depend>rmw_cyclonedds_cpp</exec_depend>
   <exec_depend>graphviz</exec_depend>
   <exec_depend>launch</exec_depend>

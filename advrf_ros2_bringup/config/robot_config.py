@@ -1,7 +1,9 @@
 """Load robot configuration from explicit ROS resource paths."""
 from pathlib import Path
 
-from .joint_limits import read_yaml, number
+from .robot_config_schema import MODES, adapt_central, load_central, select_motor_profile
+from ..utils.parameter_utils import node_parameters_from_document
+from ..utils.yaml_utils import read_yaml
 
 
 # ROS names are relative to the selected namespace unless they start with / or ~.
@@ -9,19 +11,6 @@ COMMAND_CONTROLLER_CONFIG = 'joint_command_controller_node'
 TRAJECTORY_CONTROLLER_CONFIG = 'joint_trajectory_controller_node'
 GO_TO_CONFIG = 'joint_go_to_node'
 DEFAULT_ACTION_NAMESPACE = 'follow_joint_trajectory'
-
-MODES = {'position', 'velocity', 'impedance', 'torque', 'current'}
-
-
-def node_parameters(path, node, namespace=''):
-    document = read_yaml(path)
-    result = {}
-    full = '/' + '/'.join(filter(None, [namespace.strip('/'), node]))
-
-    for key in ('/**', f'/**/{node}', node, full):
-        result.update(document.get(key, {}).get('ros__parameters', {}))
-
-    return result
 
 
 def robot_description(path):
@@ -40,6 +29,7 @@ def robot_description(path):
 def load_robot(robot_config, namespace, urdf='', control_mode='', *,
                controller_config, controllers_config):
     configuration_file = Path(robot_config).expanduser().resolve(strict=True)
+    central = load_central(configuration_file)
     document = read_yaml(controller_config)
     if 'controller' in document:
         controller = document['controller']
@@ -53,7 +43,9 @@ def load_robot(robot_config, namespace, urdf='', control_mode='', *,
         name = names[0]
         controller = manager[name]
 
-    joints = controller['joints']
+    # By default, the order in robot_config.yaml is the controller order.
+    # An explicit list remains supported for controllers managing a subset.
+    joints = controller.get('joints', list(central.get('motors', {})))
 
     if (controller.get('type', 'FollowJointTrajectory') != 'FollowJointTrajectory' or not isinstance(joints, list)
             or not joints or any(not isinstance(j, str) or not j for j in joints)
@@ -72,70 +64,19 @@ def load_robot(robot_config, namespace, urdf='', control_mode='', *,
     full_action = full_controller.rstrip('/') + '/' + action.strip('/')
 
     description = robot_description(urdf)
-    from .central_config import load_central, adapt_central
-
-    central = load_central(configuration_file)
     adapted = adapt_central(central, joints, description)
     limits = adapted['limits']
-    hardware = adapted['hardware']
+    mode, ids, command = select_motor_profile(adapted, control_mode, joints)
 
-    mapping = hardware['joint_map']
-
-    if (not isinstance(mapping, dict) or any(type(i) is not int or not 0 <= i <= 2147483647
-                                           for i in mapping)
-            or any(not isinstance(n, str) or not n for n in mapping.values())
-            or len(set(mapping.values())) != len(mapping)):
-        raise ValueError(
-            'joint_map must map unique nonnegative int32 IDs to unique joint names'
-        )
-
-    reverse = {name: i for i, name in mapping.items()}
-
-    try:
-        ids = [reverse[j] for j in joints]
-    except KeyError as error:
-        raise ValueError(f'Missing hardware mapping: {error}') from error
-
-    settings = controllers_config
+    settings = read_yaml(controllers_config)
     nodes = {
-        node: node_parameters(settings, node, namespace)
+        node: node_parameters_from_document(settings, node, namespace)
         for node in (
             COMMAND_CONTROLLER_CONFIG,
             TRAJECTORY_CONTROLLER_CONFIG,
             GO_TO_CONFIG,
         )
     }
-
-    mode = control_mode or central.get('control_mode', 'position')
-
-    if mode not in MODES or mode not in hardware.get('profiles', {}):
-        raise ValueError(f'No configured profile for control mode {mode}')
-
-    selected = []
-
-    for joint in joints:
-        values = hardware['profiles'][mode].get(joint, {}).get('gains')
-
-        if not isinstance(values, list) or len(values) != 5:
-            raise ValueError(f'{mode}/{joint}: expected five gains')
-
-        values = [number(v, f'{mode}/{joint} gains') for v in values]
-
-        if any(abs(v) > 3.402823466e38 for v in values):
-            raise ValueError(f'{mode}/{joint}: gains exceed float32 range')
-
-        selected.extend(values)
-
-    # Gains are sent in profile order ([kp, ki, kd, 0, 0] for position/velocity),
-    # which is the firmware slot order; no permutation is applied.
-    command = selected[:]
-
-    if mode in ('position', 'velocity'):
-        for i in range(0, len(selected), 5):
-            if selected[i + 3] != 0 or selected[i + 4] != 0:
-                raise ValueError(
-                    f'{mode}: native position/velocity profile slots 4/5 must be zero'
-                )
 
     for node, values in nodes.items():
         for key, expected in limits.items():

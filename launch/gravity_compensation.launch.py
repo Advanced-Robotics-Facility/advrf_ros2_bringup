@@ -6,11 +6,9 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from advrf_ros2_bringup.robot_config import load_robot, node_parameters
-from advrf_ros2_motors_controller.ros_names import (
-    resolve_ecat_namespace,
-    resolve_namespace,
-)
+from advrf_ros2_bringup.config.robot_config import load_robot
+from advrf_ros2_bringup.utils.parameter_utils import node_parameters
+from advrf_ros2_bringup.utils.topic_names import RobotTopics
 
 PACKAGE_NAME = 'advrf_ros2_gravity_compensation'
 EXECUTABLE_NAME = 'advrf_ros2_gravity_compensation'
@@ -26,8 +24,8 @@ def setup(context):
     def argument(name):
         return LaunchConfiguration(name).perform(context)
 
-    namespace = resolve_namespace(argument('namespace'))
-    transport_namespace = resolve_ecat_namespace(namespace)
+    topics = RobotTopics(argument('namespace'))
+    namespace = topics.namespace
 
     gain_ramp_duration = float(argument('gain_ramp_duration'))
 
@@ -39,8 +37,8 @@ def setup(context):
         namespace,
         argument('robot_description_file'),
         CONTROL_MODE,
-        controller_config=argument('controller_config'),
-        controllers_config=argument('controllers_config'),
+        controller_config=argument('trajectory_controller_config'),
+        controllers_config=argument('controller_nodes_config'),
     )
 
     if not robot['description']:
@@ -91,8 +89,8 @@ def setup(context):
                 'gain_ramp_duration': gain_ramp_duration,
             }],
             remappings=[
-                (JOINT_FEEDBACK_TOPIC, transport_namespace.rstrip('/') + '/' + JOINT_FEEDBACK_TOPIC),
-                (MOTOR_COMMAND_TOPIC, transport_namespace.rstrip('/') + '/' + MOTOR_COMMAND_TOPIC),
+                (JOINT_FEEDBACK_TOPIC, topics.joint_states),
+                (MOTOR_COMMAND_TOPIC, topics.motor_commands),
             ],
         ),
     ]
@@ -100,19 +98,35 @@ def setup(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('robot_config', description='Explicit YAML file path'),
-        DeclareLaunchArgument('controller_config', description='Explicit YAML file path'),
-        DeclareLaunchArgument('controllers_config', description='Explicit YAML file path'),
+        # Robot configuration.
+        DeclareLaunchArgument(
+            'robot_config',
+            description='YAML file with motor IDs, joint limits and gain profiles',
+        ),
+        DeclareLaunchArgument(
+            'trajectory_controller_config',
+            description=(
+                'YAML file defining the trajectory controller, action and optional '
+                'joint list'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'controller_nodes_config',
+            description='YAML file with ROS parameters for the controller nodes',
+        ),
+        # Robot namespace.
         DeclareLaunchArgument(
             'namespace',
             default_value='/advrf/robot',
-            description='Robot namespace',
+            description='Robot ROS namespace',
         ),
+        # Robot configuration.
         DeclareLaunchArgument(
             'robot_description_file',
             default_value='',
-            description='Explicit URDF/Xacro file path',
+            description='URDF or Xacro robot model file; empty disables the model',
         ),
+        # Gravity compensation.
         DeclareLaunchArgument(
             'gravity_config',
             default_value='',
@@ -121,7 +135,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'gain_ramp_duration',
             default_value=DEFAULT_GAIN_RAMP_DURATION,
-            description='Positive duration in seconds for the configured gain ramp',
+            description='Duration in seconds of the gravity compensation gain ramp',
         ),
         OpaqueFunction(function=setup),
     ])

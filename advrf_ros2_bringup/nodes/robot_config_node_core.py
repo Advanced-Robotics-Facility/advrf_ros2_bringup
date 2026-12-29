@@ -5,7 +5,8 @@ import rclpy
 from rclpy.node import Node
 from rcl_interfaces.msg import ParameterDescriptor, FloatingPointRange, SetParametersResult
 
-from .central_config import load_central, adapt_central, unflatten, gain_range
+from ..config.robot_config_schema import load_central, adapt_central, gain_range
+from ..utils.parameter_utils import unflatten
 
 
 # ROS names are relative to the selected namespace unless they start with / or ~.

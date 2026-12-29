@@ -1,43 +1,17 @@
 """Single motor definition, scalar ROS parameters and consumer adapters."""
 import re
-from .joint_limits import read_yaml, number, limits_from_entries
-from .robot_config import MODES
+from ..utils.joint_limits import limits_from_entries
+from ..utils.parameter_utils import flatten
+from ..utils.validation import number
+from ..utils.yaml_utils import read_yaml
 
 
 # ROS names are relative to the selected namespace unless they start with / or ~.
 CONFIG_NODE_YAML_KEY = '/**/robot_config_node'
 
+MODES = {'position', 'velocity', 'impedance', 'torque', 'current'}
 FLOAT_MAX = 3.402823466e38
 GAIN_KEYS = tuple(f'gain_{i}' for i in range(5))
-
-
-def flatten(document, prefix=''):
-    result = {}
-
-    for key, value in document.items():
-        name = f'{prefix}.{key}' if prefix else str(key)
-
-        if isinstance(value, dict):
-            result.update(flatten(value, name))
-        else:
-            result[name] = value
-
-    return result
-
-
-def unflatten(parameters):
-    result = {}
-
-    for name, value in parameters.items():
-        target = result
-        keys = name.split('.')
-
-        for key in keys[:-1]:
-            target = target.setdefault(key, {})
-
-        target[keys[-1]] = value
-
-    return result
 
 
 def load_central(path):
@@ -165,8 +139,8 @@ def adapt_central(document, joints=None, description=''):
         raise ValueError(f'Every motor must define the selected control_mode {mode}')
     # Validate even motors outside this controller, preserving one valid definition.
 
-    limits_from_entries(entries, list(motors), description)
-    limits = limits_from_entries(entries, joints, description)
+    all_limits = limits_from_entries(entries, list(motors), description)
+    limits = all_limits if joints == list(motors) else limits_from_entries(entries, joints, description)
 
     planning = document.get('planning', {})
 
@@ -203,3 +177,26 @@ def adapt_central(document, joints=None, description=''):
         'parameters': parameters,
         'moveit_limits': {**planning, 'joint_limits': entries},
     }
+
+
+def select_motor_profile(adapted, control_mode='', joints=None):
+    """Return the validated mode, motor IDs and gains in joint order."""
+    hardware = adapted['hardware']
+    motors = hardware['joint_map']
+    names = list(motors.values()) if joints is None else joints
+    mode = control_mode or adapted['parameters'].get('control_mode', 'position')
+    profiles = hardware['profiles']
+    if mode not in MODES or mode not in profiles:
+        raise ValueError(f'No configured profile for control mode {mode}')
+    identifiers = {name: identifier for identifier, name in motors.items()}
+    motor_ids = []
+    gains = []
+    for joint in names:
+        if joint not in identifiers:
+            raise ValueError(f'Missing hardware mapping: {joint}')
+        profile = profiles[mode].get(joint)
+        if profile is None:
+            raise ValueError(f'No {mode!r} profile for motor {joint}')
+        motor_ids.append(identifiers[joint])
+        gains.extend(profile['gains'])
+    return mode, motor_ids, gains
