@@ -14,7 +14,7 @@ def setup(context):
         return LaunchConfiguration(name).perform(context)
 
     namespace = arg('namespace')
-    topics = RobotTopics(namespace)
+    topics = RobotTopics(namespace, arg('backend'))
     actions = []
     if arg('use_panel') == 'true':
         actions.append(ExecuteProcess(cmd=[
@@ -78,7 +78,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'robot_config',
             default_value='',
-            description='YAML file with motor IDs, joint limits and gain profiles',
+            description='YAML file with motor IDs, gain profiles and optional operating limits',
         ),
         DeclareLaunchArgument(
             'trajectory_controller_config',

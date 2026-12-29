@@ -38,7 +38,7 @@ def generate_launch_description():
         # Robot-specific configuration paths.
         DeclareLaunchArgument(
             'robot_config',
-            description='YAML file with motor IDs, joint limits and gain profiles',
+            description='YAML file with motor IDs, gain profiles and optional operating limits',
         ),
         DeclareLaunchArgument(
             'trajectory_controller_config',
@@ -136,7 +136,7 @@ def generate_launch_description():
         # Validate before launching any nodes.
         OpaqueFunction(function=validate_options),
         # Robot control and operator interfaces.
-        include('motor_controllers.launch.py', robot_arguments),
+        include('motor_controllers.launch.py', (*robot_arguments, 'backend')),
         include('operator_inputs.launch.py', (*robot_arguments, 'joint_control_config', 'backend', 'use_panel', 'use_joy')),
         # Select one backend explicitly; external and Gazebo start neither.
         IncludeLaunchDescription(
@@ -153,11 +153,11 @@ def generate_launch_description():
             PythonLaunchDescriptionSource(str(directory / 'backend_middleware.launch.py')),
             condition=IfCondition(EqualsSubstitution(LaunchConfiguration('backend'), 'middleware')),
             launch_arguments={name: LaunchConfiguration(name) for name in (
-                'namespace', 'robot_config', 'control_mode', 'start_motors',
+                'namespace', 'robot_config', 'robot_description_file', 'control_mode', 'start_motors',
             )}.items(),
         ),
         # Publish the robot model and optionally open RViz.
         include('robot_visualization.launch.py', (
-            'namespace', 'robot_description_file', 'use_rviz', 'rviz_config',
+            'namespace', 'robot_description_file', 'use_rviz', 'rviz_config', 'backend',
         )),
     ])

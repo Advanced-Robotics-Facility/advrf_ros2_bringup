@@ -17,9 +17,14 @@ def generate_launch_description():
         # Robot configuration.
         DeclareLaunchArgument(
             'robot_config',
-            description='YAML file with motor IDs, joint limits and gain profiles',
+            description='YAML file with motor IDs, gain profiles and optional operating limits',
         ),
         # Backend.
+        DeclareLaunchArgument(
+            'robot_description_file',
+            default_value='',
+            description='URDF or Xacro model with joint limits',
+        ),
         DeclareLaunchArgument(
             'control_mode',
             default_value='',
@@ -43,6 +48,7 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'robot_config': ParameterValue(LaunchConfiguration('robot_config'), value_type=str),
+                'robot_description_file': ParameterValue(LaunchConfiguration('robot_description_file'), value_type=str),
                 'control_mode': ParameterValue(LaunchConfiguration('control_mode'), value_type=str),
                 'service_timeout': ParameterValue(LaunchConfiguration('service_timeout'), value_type=float),
                 'start_motors': ParameterValue(LaunchConfiguration('start_motors'), value_type=bool),

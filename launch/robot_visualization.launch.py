@@ -14,7 +14,7 @@ def setup(context):
     def enabled(name):
         return value(name).lower() == 'true'
 
-    topics = RobotTopics(value('namespace'))
+    topics = RobotTopics(value('namespace'), value('backend'))
     namespace = topics.namespace
     description = robot_description(value('robot_description_file'))
     actions = []
@@ -60,6 +60,12 @@ def generate_launch_description():
             'rviz_config',
             default_value='',
             description='RViz configuration file; empty uses RViz defaults',
+        ),
+        DeclareLaunchArgument(
+            'backend',
+            default_value='external',
+            choices=['external', 'bridge', 'middleware', 'gazebo'],
+            description='Robot backend: external, bridge, middleware or gazebo',
         ),
         OpaqueFunction(function=setup),
     ])

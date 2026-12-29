@@ -101,7 +101,7 @@ def generate_launch_description():
         # Robot configuration.
         DeclareLaunchArgument(
             'robot_config',
-            description='YAML file with motor IDs, joint limits and gain profiles',
+            description='YAML file with motor IDs, gain profiles and optional operating limits',
         ),
         DeclareLaunchArgument(
             'trajectory_controller_config',

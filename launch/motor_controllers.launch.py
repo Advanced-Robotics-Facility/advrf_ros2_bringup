@@ -16,7 +16,7 @@ def setup(context):
         return LaunchConfiguration(name).perform(context)
 
     namespace = arg('namespace')
-    topics = RobotTopics(namespace)
+    topics = RobotTopics(namespace, arg('backend'))
     robot = load_robot(
         arg('robot_config'), namespace, arg('robot_description_file'), arg('control_mode'),
         controller_config=arg('trajectory_controller_config'),
@@ -71,7 +71,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'robot_config',
             default_value='',
-            description='YAML file with motor IDs, joint limits and gain profiles',
+            description='YAML file with motor IDs, gain profiles and optional operating limits',
         ),
         DeclareLaunchArgument(
             'trajectory_controller_config',
@@ -103,6 +103,12 @@ def generate_launch_description():
             'control_mode',
             default_value='',
             description='Motor control profile; empty uses the robot configuration default',
+        ),
+        DeclareLaunchArgument(
+            'backend',
+            default_value='external',
+            choices=['external', 'bridge', 'middleware', 'gazebo'],
+            description='Robot backend: external, bridge, middleware or gazebo',
         ),
         OpaqueFunction(function=setup),
     ])

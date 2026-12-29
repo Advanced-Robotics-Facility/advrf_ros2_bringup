@@ -14,6 +14,8 @@ from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetParameter
 from advrf_ros2_bringup.utils.topic_names import RobotTopics, resolve_topic_name
+from advrf_ros2_bringup.utils.yaml_utils import read_yaml
+from advrf_ros2_bringup.utils.validation import number
 from moveit_configs_utils import MoveItConfigsBuilder
 
 
@@ -26,6 +28,21 @@ def _required_file(context, argument: str) -> Path:
             f"Pass {argument}:=<path> or fix the bringup configuration."
         )
     return path.resolve()
+
+
+def _apply_planning_settings(robot, settings_file):
+    """Apply operator planning defaults without changing robot joint limits."""
+    if not settings_file:
+        return
+    settings = read_yaml(settings_file)
+    keys = {'default_velocity_scaling_factor', 'default_acceleration_scaling_factor'}
+    if set(settings) - keys:
+        raise ValueError(f'{settings_file}: unknown MoveIt planning setting')
+    for key, raw in settings.items():
+        value = number(raw, key)
+        if not 0 < value <= 1:
+            raise ValueError(f'{key} must be in (0, 1]')
+        robot['moveit_limits'][key] = value
 
 
 def _build_moveit_config(robot, robot_name, robot_package, description_file, srdf_file,
@@ -98,9 +115,9 @@ def _trajectory_execution(robot, namespace):
     }
 
 
-def _moveit_remappings(namespace, moveit_namespace):
+def _moveit_remappings(namespace, moveit_namespace, backend='external'):
     """Keep robot feedback and MoveIt interfaces in their intended namespaces."""
-    feedback_topic = RobotTopics(namespace).joint_states
+    feedback_topic = RobotTopics(namespace, backend).joint_states
     feedback_remappings = [('joint_states', feedback_topic), ('/joint_states', feedback_topic)]
     # Some MoveIt components use absolute names. Keep those inside the same scope.
     interfaces = (
@@ -208,6 +225,7 @@ def setup(context):
         controller_config=value('trajectory_controller_config'),
         controllers_config=value('controller_nodes_config'),
     )
+    _apply_planning_settings(robot, value('moveit_planning_config'))
     description_file = _required_file(context, "robot_description_file")
     srdf_file = _required_file(context, "robot_srdf_file")
     kinematics_file = _required_file(context, "kinematics_file")
@@ -226,7 +244,7 @@ def setup(context):
     moveit_namespace = '/' + moveit_namespace.strip('/') if moveit_namespace.strip('/') else namespace + '/moveit'
     moveit_config.trajectory_execution = _trajectory_execution(robot, namespace)
 
-    moveit_remappings = _moveit_remappings(namespace, moveit_namespace)
+    moveit_remappings = _moveit_remappings(namespace, moveit_namespace, backend)
 
     adapted_rviz = _adapt_rviz(rviz_config, namespace, moveit_namespace)
 
@@ -264,6 +282,7 @@ def setup(context):
             'namespace': namespace,
             'robot_description_file': str(description_file),
             'control_mode': value('control_mode'),
+            'backend': backend,
         }.items()))
     # Start only the explicitly selected backend.
     if backend == 'bridge' and value('start_bridge') == 'true':
@@ -280,6 +299,7 @@ def setup(context):
             PythonLaunchDescriptionSource(str(launch_dir / 'backend_middleware.launch.py')),
             launch_arguments={
                 'namespace': namespace, 'robot_config': value('robot_config'),
+                'robot_description_file': str(description_file),
                 'control_mode': value('control_mode'), 'start_motors': value('start_motors'),
             }.items(),
         ))
@@ -289,7 +309,7 @@ def setup(context):
 REQUIRED_ARGUMENT_DESCRIPTIONS = {
     'robot_name': 'Robot name used by MoveIt',
     'robot_package': 'ROS package containing the robot MoveIt configuration',
-    'robot_config': 'YAML file with motor IDs, joint limits and gain profiles',
+    'robot_config': 'YAML file with motor IDs, gain profiles and optional operating limits',
     'controller_nodes_config': 'YAML file with ROS parameters for the controller nodes',
     'bridge_config': 'YAML file with EtherCAT ROS bridge parameters',
     'robot_description_file': 'URDF or Xacro robot model file; empty disables the model',
@@ -311,6 +331,11 @@ def generate_launch_description():
     return LaunchDescription([
         *[DeclareLaunchArgument(name, description=REQUIRED_ARGUMENT_DESCRIPTIONS[name]) for name in required],
         # Simulation.
+        DeclareLaunchArgument(
+            'moveit_planning_config',
+            default_value='',
+            description='YAML file with default MoveIt velocity and acceleration scaling',
+        ),
         DeclareLaunchArgument(
             'gazebo_launch_file',
             default_value='',

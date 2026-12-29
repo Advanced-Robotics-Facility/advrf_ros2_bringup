@@ -16,8 +16,9 @@ def resolve_topic_name(namespace, relative_name):
 class RobotTopics:
     """Public interface names for one robot namespace."""
 
-    def __init__(self, namespace):
+    def __init__(self, namespace, backend='external'):
         self.namespace = resolve_namespace(namespace)
+        self.backend = backend
 
     def robot(self, relative_name):
         return resolve_topic_name(self.namespace, relative_name)
@@ -27,7 +28,7 @@ class RobotTopics:
 
     @property
     def ecat_namespace(self):
-        return self.robot('ecat')
+        return self.namespace if self.backend == 'middleware' else self.robot('ecat')
 
     @property
     def joint_states(self):

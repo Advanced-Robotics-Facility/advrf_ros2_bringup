@@ -66,8 +66,8 @@ def adapt_central(document, joints=None, description=''):
                 f'{name}: motor name must be usable as a ROS joint/parameter name'
             )
 
-        if set(motor) != {'id', 'limits', 'profiles'}:
-            raise ValueError(f'{name}: expected id, limits and profiles')
+        if not isinstance(motor, dict) or not {'id', 'profiles'} <= set(motor) or set(motor) - {'id', 'limits', 'profiles'}:
+            raise ValueError(f'{name}: expected id, profiles and optional limits')
 
         identifier = motor['id']
 
@@ -80,25 +80,19 @@ def adapt_central(document, joints=None, description=''):
 
         mapping[identifier] = name
 
-        limits = motor['limits']
-
-        if set(limits) != {
-            'position_lower',
-            'position_upper',
-            'max_velocity',
-            'max_acceleration',
-        }:
-            raise ValueError(f'{name}: define all four operating limits')
-
-        entries[name] = {
-            'has_position_limits': True,
-            'min_position': limits['position_lower'],
-            'max_position': limits['position_upper'],
-            'has_velocity_limits': True,
-            'max_velocity': limits['max_velocity'],
-            'has_acceleration_limits': True,
-            'max_acceleration': limits['max_acceleration'],
+        # Optional YAML limits may be stricter than the URDF. Missing values
+        # must be provided by the robot description.
+        limits = motor.get('limits', {})
+        names = {
+            'position_lower': 'min_position',
+            'position_upper': 'max_position',
+            'max_velocity': 'max_velocity',
+            'max_acceleration': 'max_acceleration',
         }
+        if not isinstance(limits, dict) or set(limits) - set(names):
+            raise ValueError(f'{name}: unknown operating limits')
+        entries[name] = {destination: limits[source] for source, destination in names.items()
+                         if source in limits}
 
         if not isinstance(motor['profiles'], dict) or not motor['profiles']:
             raise ValueError(f'{name}: define at least one gain profile')
@@ -141,6 +135,20 @@ def adapt_central(document, joints=None, description=''):
 
     all_limits = limits_from_entries(entries, list(motors), description)
     limits = all_limits if joints == list(motors) else limits_from_entries(entries, joints, description)
+
+    # MoveIt receives explicit resolved limits, including URDF-derived values.
+    entries = {
+        name: {
+            'has_position_limits': True,
+            'min_position': all_limits['position_lower'][index],
+            'max_position': all_limits['position_upper'][index],
+            'has_velocity_limits': True,
+            'max_velocity': all_limits['max_velocity'][index],
+            'has_acceleration_limits': True,
+            'max_acceleration': all_limits['max_acceleration'][index],
+        }
+        for index, name in enumerate(all_limits['joints'])
+    }
 
     planning = document.get('planning', {})
 

@@ -35,7 +35,9 @@ def limits_from_entries(entries, joints, description=''):
         values = [entry.get('min_position', base.get('lower')),
                   entry.get('max_position', base.get('upper')),
                   entry.get('max_velocity', base.get('velocity')),
-                  entry.get('max_acceleration')]
+                  entry.get('max_acceleration', base.get('acceleration'))]
+        if any(value is None for value in values):
+            raise ValueError(f'{name}: position, velocity and acceleration limits must be set in YAML or URDF')
         lo, hi, vel, acc = [number(v, f'{name} limits') for v in values]
 
         if any(entry.get(flag) is False for flag in
@@ -44,7 +46,7 @@ def limits_from_entries(entries, joints, description=''):
 
         if (lo > hi or vel <= 0 or acc <= 0 or
                 lo < base.get('lower', lo) or hi > base.get('upper', hi) or
-                vel > base.get('velocity', vel)):
+                vel > base.get('velocity', vel) or acc > base.get('acceleration', acc)):
             raise ValueError(f'{name}: invalid limits or limits exceed URDF')
 
         for key, value in zip(list(result)[1:], (lo, hi, vel, acc)):
