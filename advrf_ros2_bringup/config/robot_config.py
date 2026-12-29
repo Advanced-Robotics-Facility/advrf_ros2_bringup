@@ -10,6 +10,7 @@ from ..utils.yaml_utils import read_yaml
 COMMAND_CONTROLLER_CONFIG = 'joint_command_controller_node'
 TRAJECTORY_CONTROLLER_CONFIG = 'joint_trajectory_controller_node'
 GO_TO_CONFIG = 'joint_go_to_node'
+DEFAULT_CONTROLLER_NAME = 'advrf_motors_controller'
 DEFAULT_ACTION_NAMESPACE = 'follow_joint_trajectory'
 
 
@@ -33,15 +34,22 @@ def load_robot(robot_config, namespace, urdf='', control_mode='', *,
     document = read_yaml(controller_config)
     if 'controller' in document:
         controller = document['controller']
-        name = controller['name']
+        name = controller.get('name', DEFAULT_CONTROLLER_NAME)
         document = {}
-    else:
+    elif 'moveit_simple_controller_manager' in document:
         manager = document['moveit_simple_controller_manager']
         names = manager['controller_names']
         if len(names) != 1:
             raise ValueError('ADVRF currently requires one shared FollowJointTrajectory controller')
         name = names[0]
         controller = manager[name]
+    else:
+        controller = {}
+        name = DEFAULT_CONTROLLER_NAME
+        document = {}
+
+    if not isinstance(name, str) or not name.strip('/'):
+        raise ValueError('Invalid trajectory controller name')
 
     # By default, the order in robot_config.yaml is the controller order.
     # An explicit list remains supported for controllers managing a subset.
