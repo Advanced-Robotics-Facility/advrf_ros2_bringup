@@ -28,7 +28,7 @@ class RobotTopics:
 
     @property
     def ecat_namespace(self):
-        return self.namespace if self.backend == 'middleware' else self.robot('ecat')
+        return self.robot('ecat')
 
     @property
     def joint_states(self):
