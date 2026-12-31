@@ -9,9 +9,10 @@ import yaml
 from ament_index_python.packages import get_package_share_directory, get_package_prefix
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from advrf_ros2_bringup.backends.backend_robot_config import prepare_robot_config
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node, SetParameter
 from advrf_ros2_bringup.utils.topic_names import RobotTopics, resolve_topic_name
 from advrf_ros2_bringup.utils.yaml_utils import read_yaml
@@ -290,7 +291,8 @@ def setup(context):
             PythonLaunchDescriptionSource(str(launch_dir / 'backend_bridge.launch.py')),
             launch_arguments={
                 'bridge_config': value('bridge_config'), 'namespace': namespace,
-                'control_mode': value('control_mode'),
+                'control_mode': context.launch_configurations.get('bridge_control_mode', value('control_mode')),
+                'motor_start_config': context.launch_configurations.get('bridge_motor_start_config', ''),
                 'active_tx_on_first_msg': value('active_tx_on_first_msg'),
             }.items(),
         ))
@@ -359,6 +361,10 @@ def generate_launch_description():
             default_value='',
             description='Motor control profile; empty uses the robot configuration default',
         ),
+        DeclareLaunchArgument('gains_source', default_value='yaml', choices=['yaml', 'ros2', 'ec_cfg', 'sdo'],
+                              description='Choose legacy YAML, ROS 2 YAML, EC_CFG profile, or middleware SDO gains'),
+        DeclareLaunchArgument('sdo_timeout', default_value='3.0',
+                              description='SDO service timeout in seconds'),
         DeclareLaunchArgument(
             'backend',
             default_value='external',
@@ -373,7 +379,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'start_motors',
-            default_value='false',
+            default_value=EqualsSubstitution(LaunchConfiguration('backend'), 'middleware'),
             choices=['true', 'false'],
             description='Request motor startup through the middleware backend',
         ),
@@ -400,5 +406,6 @@ def generate_launch_description():
             choices=['true', 'false'],
             description='Launch RViz for robot visualization',
         ),
+        OpaqueFunction(function=prepare_robot_config),
         OpaqueFunction(function=setup),
     ])

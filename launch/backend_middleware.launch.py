@@ -37,7 +37,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'start_motors',
-            default_value='false',
+            default_value='true',
             choices=['true', 'false'],
             description='Request motor startup through the middleware backend',
         ),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from advrf_ros2_bringup.backends.backend_middleware_motor_start_stop_core import main
+from advrf_ros2_bringup.backends.backend_middleware_replcmd import main
 
 if __name__ == '__main__':
     main()

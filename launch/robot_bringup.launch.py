@@ -10,6 +10,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
 from launch.substitutions import AndSubstitution, EqualsSubstitution, LaunchConfiguration
+from advrf_ros2_bringup.backends.backend_robot_config import prepare_robot_config
 
 
 def validate_options(context):
@@ -103,6 +104,10 @@ def generate_launch_description():
                 'bridge configuration'
             ),
         ),
+        DeclareLaunchArgument('gains_source', default_value='yaml', choices=['yaml', 'ros2', 'ec_cfg', 'sdo'],
+                              description='Choose legacy YAML, ROS 2 YAML, EC_CFG profile, or middleware SDO gains'),
+        DeclareLaunchArgument('sdo_timeout', default_value='3.0',
+                              description='SDO service timeout in seconds'),
         DeclareLaunchArgument(
             'backend',
             default_value='external',
@@ -117,7 +122,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'start_motors',
-            default_value='false',
+            default_value=EqualsSubstitution(LaunchConfiguration('backend'), 'middleware'),
             choices=['true', 'false'],
             description='Request motor startup through the middleware backend',
         ),
@@ -135,6 +140,7 @@ def generate_launch_description():
         ),
         # Validate before launching any nodes.
         OpaqueFunction(function=validate_options),
+        OpaqueFunction(function=prepare_robot_config),
         # Robot control and operator interfaces.
         include('motor_controllers.launch.py', (*robot_arguments, 'backend')),
         include('operator_inputs.launch.py', (*robot_arguments, 'joint_control_config', 'backend', 'use_panel', 'use_joy')),
@@ -145,9 +151,13 @@ def generate_launch_description():
                 EqualsSubstitution(LaunchConfiguration('backend'), 'bridge'),
                 EqualsSubstitution(LaunchConfiguration('start_bridge'), 'true'),
             )),
-            launch_arguments={name: LaunchConfiguration(name) for name in (
-                'bridge_config', 'namespace', 'active_tx_on_first_msg', 'control_mode',
-            )}.items(),
+            launch_arguments={
+                'bridge_config': LaunchConfiguration('bridge_config'),
+                'namespace': LaunchConfiguration('namespace'),
+                'active_tx_on_first_msg': LaunchConfiguration('active_tx_on_first_msg'),
+                'control_mode': LaunchConfiguration('bridge_control_mode', default=LaunchConfiguration('control_mode')),
+                'motor_start_config': LaunchConfiguration('bridge_motor_start_config', default=''),
+            }.items(),
         ),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(directory / 'backend_middleware.launch.py')),
